@@ -5,6 +5,12 @@
     "prefix": {
       "value": "Yellow"
     },
+    "enableBastion": {
+      "value": true
+    },
+    "enableNsg": {
+      "value": true
+    },
     "authenticationType": {
       "value": "sshPublicKey"
     },

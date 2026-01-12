@@ -57,6 +57,12 @@ param bastionSubnetNsgName string = ''
 @description('Specifies the name of the Azure Bastion resource.')
 param bastionHostName string
 
+@description('Enable or disable Azure Bastion resources for this network.')
+param enableBastion bool = true
+
+@description('Enable or disable Network Security Groups for this network.')
+param enableNsg bool = true
+
 @description('Enable/Disable Copy/Paste feature of the Bastion Host resource.')
 param bastionHostDisableCopyPaste bool = false
 
@@ -96,10 +102,6 @@ var nsgLogCategories = [
 var nsgLogs = [for category in nsgLogCategories: {
   category: category
   enabled: true
-  retentionPolicy: {
-    enabled: true
-    days: retentionInDays
-  }
 }]
 var vnetLogCategories = [
   'VMProtectionAlerts'
@@ -110,18 +112,10 @@ var vnetMetricCategories = [
 var vnetLogs = [for category in vnetLogCategories: {
   category: category
   enabled: true
-  retentionPolicy: {
-    enabled: true
-    days: retentionInDays
-  }
 }]
 var vnetMetrics = [for category in vnetMetricCategories: {
   category: category
   enabled: true
-  retentionPolicy: {
-    enabled: true
-    days: retentionInDays
-  }
 }]
 var bastionLogCategories = [
   'BastionAuditLogs'
@@ -132,18 +126,10 @@ var bastionMetricCategories = [
 var bastionLogs = [for category in bastionLogCategories: {
   category: category
   enabled: true
-  retentionPolicy: {
-    enabled: true
-    days: retentionInDays
-  }
 }]
 var bastionMetrics = [for category in bastionMetricCategories: {
   category: category
   enabled: true
-  retentionPolicy: {
-    enabled: true
-    days: retentionInDays
-  }
 }]
 var bastionSubnetName = 'AzureBastionSubnet'
 var bastionPublicIpAddressName = '${bastionHostName}PublicIp'
@@ -151,7 +137,7 @@ var bastionPublicIpAddressName = '${bastionHostName}PublicIp'
 // Resources
 
 // Network Security Groups
-resource bastionSubnetNsg 'Microsoft.Network/networkSecurityGroups@2021-08-01' = if (!empty(bastionSubnetNsgName)) {
+resource bastionSubnetNsg 'Microsoft.Network/networkSecurityGroups@2021-08-01' = if (!empty(bastionSubnetNsgName) && enableBastion && enableNsg) {
   name: bastionSubnetNsgName
   location: location
   tags: tags
@@ -303,7 +289,7 @@ resource bastionSubnetNsg 'Microsoft.Network/networkSecurityGroups@2021-08-01' =
   }
 }
 
-resource backendSubnetNsg 'Microsoft.Network/networkSecurityGroups@2021-08-01' = if (!empty(backendSubnetNsgName)) {
+resource backendSubnetNsg 'Microsoft.Network/networkSecurityGroups@2021-08-01' = if (!empty(backendSubnetNsgName) && enableNsg) {
   name: backendSubnetNsgName
   location: location
   tags: tags
@@ -380,7 +366,7 @@ resource vnet 'Microsoft.Network/virtualNetworks@2021-08-01' = {
         virtualNetworkAddressPrefixes
       ]
     }
-    subnets: [
+    subnets: concat([
       {
         name: frontendSubnetName
         properties: {
@@ -393,7 +379,7 @@ resource vnet 'Microsoft.Network/virtualNetworks@2021-08-01' = {
         name: backendSubnetName
         properties: {
           addressPrefix: backendSubnetAddressPrefix
-          networkSecurityGroup: !empty(backendSubnetNsgName) ? {
+          networkSecurityGroup: (!empty(backendSubnetNsgName) && enableNsg) ? {
             id:  backendSubnetNsg.id
           } : json('null')
           natGateway:  !empty(natGatewayName) ? {
@@ -403,21 +389,22 @@ resource vnet 'Microsoft.Network/virtualNetworks@2021-08-01' = {
           privateLinkServiceNetworkPolicies: backendSubnetPrivateLinkServiceNetworkPolicies
         }
       }
+    ], enableBastion ? [
       {
         name: bastionSubnetName
         properties: {
           addressPrefix: bastionSubnetAddressPrefix
-          networkSecurityGroup: !empty(bastionSubnetNsgName) ? {
+          networkSecurityGroup: (!empty(bastionSubnetNsgName) && enableNsg) ? {
             id:  bastionSubnetNsg.id
           } : json('null')
         }
       }
-    ]
+    ] : [])
   }
 }
 
 // Azure Bastion Host
-resource bastionPublicIpAddress 'Microsoft.Network/publicIPAddresses@2021-08-01' = {
+resource bastionPublicIpAddress 'Microsoft.Network/publicIPAddresses@2021-08-01' = if (enableBastion) {
   name: bastionPublicIpAddressName
   location: location
   tags: tags
@@ -429,7 +416,7 @@ resource bastionPublicIpAddress 'Microsoft.Network/publicIPAddresses@2021-08-01'
   }
 }
 
-resource bastionHost 'Microsoft.Network/bastionHosts@2021-08-01' = {
+resource bastionHost 'Microsoft.Network/bastionHosts@2021-08-01' = if (enableBastion) {
   name: bastionHostName
   location: location
   tags: tags
@@ -456,7 +443,7 @@ resource bastionHost 'Microsoft.Network/bastionHosts@2021-08-01' = {
 }
 
 // Diagnostic Settings
-resource backendSubnetNsgDiagnosticSettings 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+resource backendSubnetNsgDiagnosticSettings 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (!empty(backendSubnetNsgName) && enableNsg) {
   name: diagnosticSettingsName
   scope: backendSubnetNsg
   properties: {
@@ -465,7 +452,7 @@ resource backendSubnetNsgDiagnosticSettings 'Microsoft.Insights/diagnosticSettin
   }
 }
 
-resource bastionSubnetNsgDiagnosticSettings 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+resource bastionSubnetNsgDiagnosticSettings 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (!empty(bastionSubnetNsgName) && enableBastion && enableNsg) {
   name: diagnosticSettingsName
   scope: bastionSubnetNsg
   properties: {
@@ -484,7 +471,7 @@ resource vnetDiagnosticSettings 'Microsoft.Insights/diagnosticSettings@2021-05-0
   }
 }
 
-resource bastionDiagnosticSettings 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+resource bastionDiagnosticSettings 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (enableBastion) {
   name: diagnosticSettingsName
   scope: bastionHost
   properties: {

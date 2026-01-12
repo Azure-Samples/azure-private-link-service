@@ -5,6 +5,12 @@ param prefix string = '$uniqueString(resourceGroup().id)'
 @description('Specifies the location of AKS cluster.')
 param location string = resourceGroup().location
 
+@description('Enable or disable Azure Bastion resources across networks.')
+param enableBastion bool = true
+
+@description('Enable or disable Network Security Groups (NSGs) across networks.')
+param enableNsg bool = true
+
 @description('Specifies the name of the service virtual network.')
 param serviceVirtualNetworkName string = '${prefix}ServiceVnet'
 
@@ -185,12 +191,6 @@ param dataDiskSize int = 50
 @description('Specifies the caching requirements for the data disks.')
 param dataDiskCaching string = 'ReadWrite'
 
-@description('Specifies the globally unique name for the service storage account used to store the boot diagnostics logs of the virtual machine.')
-param serviceBlobStorageAccountName string = 'serverboot${uniqueString(resourceGroup().id)}'
-
-@description('Specifies the globally unique name for the client storage account used to store the boot diagnostics logs of the virtual machine.')
-param clientBlobStorageAccountName string = 'clientboot${uniqueString(resourceGroup().id)}'
-
 @description('Specifies the relative path of the scripts used to initialize the virtual machine.')
 param scriptFilePath string = 'https://raw.githubusercontent.com/Azure-Samples/compute-automation-configurations/master/'
 
@@ -284,22 +284,6 @@ module serviceWorkspace 'logAnalytics.bicep' = {
   }
 }
 
-module serviceStorageAccount 'storageAccount.bicep' = {
-  name: 'serviceStorageAccount'
-  params: {
-    name: serviceBlobStorageAccountName
-    createContainers: true
-    containerNames: [
-      'todoapi'
-      'todoweb'
-    ]
-    workspaceId: serviceWorkspace.outputs.id
-    retentionInDays: logAnalyticsRetentionInDays
-    location: location
-    tags: tags
-  }
-}
-
 module serviceVirtualNetwork 'network.bicep' = {
   name: 'serviceNetwork'
   params: {
@@ -317,6 +301,8 @@ module serviceVirtualNetwork 'network.bicep' = {
     backendSubnetNsgName: '${prefix}Service${serviceBackendSubnetName}Nsg'
     bastionSubnetNsgName: '${prefix}ServiceAzureBastionSubnetNsg'
     bastionHostName: serviceBastionHostName
+    enableBastion: enableBastion
+    enableNsg: enableNsg
     natGatewayName: '${prefix}ServiceNatGateway'
     workspaceId: serviceWorkspace.outputs.id
     retentionInDays: logAnalyticsRetentionInDays
@@ -361,7 +347,6 @@ module serviceVirtualMachine 'virtualMachine.bicep' = {
     vmName: serviceVmName
     vmSize: serviceVmSize
     vmSubnetId: serviceVirtualNetwork.outputs.backendSubnetId
-    storageAccountName: serviceStorageAccount.outputs.name
     imagePublisher: imagePublisher
     imageOffer: imageOffer
     imageSku: imageSku
@@ -409,22 +394,6 @@ module clientWorkspace 'logAnalytics.bicep' = {
   }
 }
 
-module clientStorageAccount 'storageAccount.bicep' = {
-  name: 'clientStorageAccount'
-  params: {
-    name: clientBlobStorageAccountName
-    createContainers: true
-    containerNames: [
-      'todoapi'
-      'todoweb'
-    ]
-    workspaceId: clientWorkspace.outputs.id
-    retentionInDays: logAnalyticsRetentionInDays
-    location: location
-    tags: tags
-  }
-}
-
 module clientVirtualNetwork 'network.bicep' = {
   name: 'clientNetwork'
   params: {
@@ -442,6 +411,8 @@ module clientVirtualNetwork 'network.bicep' = {
     backendSubnetNsgName: '${prefix}Client${clientBackendSubnetName}Nsg'
     bastionSubnetNsgName: '${prefix}ClientAzureBastionSubnetNsg'
     bastionHostName: clientBastionHostName
+    enableBastion: enableBastion
+    enableNsg: enableNsg
     workspaceId: clientWorkspace.outputs.id
     retentionInDays: logAnalyticsRetentionInDays
     location: location
@@ -455,7 +426,6 @@ module clientVirtualMachine 'virtualMachine.bicep' = {
     vmName: clientVmName
     vmSize: clientVmSize
     vmSubnetId: clientVirtualNetwork.outputs.backendSubnetId
-    storageAccountName: clientStorageAccount.outputs.name
     imagePublisher: imagePublisher
     imageOffer: imageOffer
     imageSku: imageSku
